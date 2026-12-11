@@ -12,6 +12,7 @@
 <header class="top"><div class="topin"><div class="brand">🌿 BreakThyme<small>CREW PORTAL</small></div><button id="signout" class="btn alt hidden">Sign out</button></div></header>
 <main class="wrap">
 <section id="auth" class="panel auth"><h1 id="authTitle">Crew sign in</h1><p class="muted">Sign in or create your BreakThyme crew account.</p><p id="authError" class="error"></p><form id="authForm"><div class="field"><label>Email</label><input id="email" type="email" autocomplete="email" required></div><div class="field"><label>Password</label><input id="password" type="password" minlength="8" required></div><div class="field hidden" id="nameWrap"><label>Your name</label><input id="displayName" autocomplete="name"></div><button class="btn" id="submit" type="submit">Sign in</button></form><p><button class="btn alt" id="forgotPassword" type="button">Forgot password?</button></p><p><button class="btn alt" id="toggle" type="button">Create crew account</button></p></section>
+<section id="passwordRecovery" class="panel auth hidden"><h1>Set a new password</h1><p class="muted">Choose a new password for your BreakThyme account.</p><p id="recoveryError" class="error"></p><form id="recoveryForm"><div class="field"><label>New password</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></div><div class="field"><label>Confirm new password</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div><button class="btn" id="savePassword" type="submit">Save new password</button></form></section>
 <section id="portal" class="hidden"><div class="row"><div><h1 id="hello">Crew dashboard</h1><p class="muted">Your shifts, attendance and earnings.</p></div><span class="badge">CREW MEMBER</span></div><div class="stats" id="stats"></div><nav class="tabs" id="tabs"></nav><section class="panel" id="content"></section></section>
 <div class="footer">BreakThyme Crew Flow · MYR · Crew Portal</div>
 </main>
@@ -43,6 +44,34 @@ if(tab==='earnings'){const total=payments.reduce((n,p)=>n+Number(p.amount||0),0)
 function jobCard(j){const applied=apps.some(a=>a.job_id===j.id);return '<article class="job"><div class="row"><h3>'+esc(j.title)+'</h3>'+badge(j.status)+'</div><p>'+esc(j.venue)+' · '+date(j.event_date)+'</p><p>'+esc(j.start_time?.slice(0,5)||'')+' – '+esc(j.end_time?.slice(0,5)||'')+' · RM '+Number(j.pay||0).toFixed(2)+' / hour</p><p>'+esc(j.description||'')+'</p><p>Positions: '+esc((j.positions||[]).join(', ')||'To be assigned')+'</p>'+(applied?'<span class="badge pending">Already applied</span>':'<button class="btn" onclick="apply(\''+j.id+'\')">Apply for this job</button>')+'</article>'}
 function recordCard(j,status,position){return '<article class="job"><div class="row"><b>'+esc(j?.title||'Job')+'</b>'+badge(status)+'</div><p>'+esc(j?.venue||'')+' · '+date(j?.event_date)+'</p><p>Position: '+esc(position||'Not specified')+'</p></article>'}
 window.apply=async id=>{const j=jobs.find(x=>x.id===id);let position=(j?.positions||[])[0]||null;if((j?.positions||[]).length>1){const answer=prompt('Choose position: '+j.positions.join(', '),position);if(answer===null)return;if(!j.positions.includes(answer)){alert('Please enter one of the listed positions.');return}position=answer}const {error}=await db.from('applications').insert({job_id:id,crew_id:user.id,position,status:'pending'});if(error)alert(error.message);else{alert('Application submitted.');await load()}};
-db.auth.onAuthStateChange((_event,session)=>{if(session?.user&&!user)setTimeout(()=>boot().catch(e=>{$('authError').textContent=e.message}),0);else if(!session?.user&&user){user=null;showAuth()}});
+
+let recoveryMode=false;
+function showRecovery(){
+ recoveryMode=true;
+ $('auth').classList.add('hidden');
+ $('portal').classList.add('hidden');
+ $('passwordRecovery').classList.remove('hidden');
+ $('recoveryError').textContent='';
+ $('newPassword').value='';
+ $('confirmPassword').value='';
+}
+$('recoveryForm').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const password=$('newPassword').value,confirm=$('confirmPassword').value;
+ $('recoveryError').textContent='';
+ if(password.length<8){$('recoveryError').textContent='Password must be at least 8 characters.';return}
+ if(password!==confirm){$('recoveryError').textContent='Passwords do not match.';return}
+ $('savePassword').disabled=true;
+ try{
+  const {error}=await db.auth.updateUser({password});
+  if(error)throw error;
+  await db.auth.signOut();
+  recoveryMode=false;
+  $('passwordRecovery').classList.add('hidden');
+  user=null;showAuth();$('authError').textContent='Password updated. Sign in with your new password.';
+ }catch(e){$('recoveryError').textContent=e.message||String(e)}
+ finally{$('savePassword').disabled=false}
+});
+db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){showRecovery();return}if(session?.user&&!user)setTimeout(()=>boot().catch(e=>{$('authError').textContent=e.message}),0);else if(!session?.user&&user){user=null;showAuth()}});
 db.auth.getSession().then(({data})=>data.session?boot().catch(e=>{$('authError').textContent=e.message;showAuth()}):showAuth());
 </script></body></html>
