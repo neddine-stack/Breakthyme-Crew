@@ -74,4 +74,20 @@ $('recoveryForm').addEventListener('submit',async e=>{
 });
 db.auth.onAuthStateChange((event,session)=>{if(event==='PASSWORD_RECOVERY'){showRecovery();return}if(session?.user&&!user)setTimeout(()=>boot().catch(e=>{$('authError').textContent=e.message}),0);else if(!session?.user&&user){user=null;showAuth()}});
 db.auth.getSession().then(({data})=>data.session?boot().catch(e=>{$('authError').textContent=e.message;showAuth()}):showAuth());
+
+const INACTIVITY_TIMEOUT_MS=120000;
+let inactivityTimer=null;
+function resetInactivityTimer(){
+ if(!user)return;
+ if(inactivityTimer)clearTimeout(inactivityTimer);
+ inactivityTimer=setTimeout(async()=>{
+  if(!user)return;
+  try{await db.auth.signOut()}catch(e){}
+  user=null;profile=null;
+  showAuth();
+  const msg='You were signed out after 2 minutes of inactivity. Please sign in again.';
+  $('authError').textContent=msg;
+ },INACTIVITY_TIMEOUT_MS);
+}
+['pointerdown','keydown','touchstart','scroll','input'].forEach(evt=>document.addEventListener(evt,resetInactivityTimer,{passive:true}));
 </script></body></html>
